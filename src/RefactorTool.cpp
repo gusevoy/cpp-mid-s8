@@ -57,9 +57,9 @@ void RefactorHandler::run(const MatchFinder::MatchResult& Result) {
         handle_miss_override(Method, Diag, SM);
     }
 
-    // if (const auto* LoopVar = Result.Nodes.getNodeAs<VarDecl>("VarDecl")) {
-    //     handle_crange_for(LoopVar, Diag, SM);
-    // }
+    if (const auto* LoopVar = Result.Nodes.getNodeAs<VarDecl>("loopVar")) {
+        handle_crange_for(LoopVar, Diag, SM);
+    }
 }
 
 // todo: необходимо реализовать обработку случая невиртуального деструктора
@@ -70,6 +70,7 @@ void RefactorHandler::handle_nv_dtor(const CXXDestructorDecl* Dtor, DiagnosticsE
     //          "Объявлен деструктор"
     //      );
     //  Diag.Report(Dtor->getLocation(), DiagID);
+    llvm::outs() << "Dtor: " << Dtor->getNameAsString() << "\n";
     Rewrite.InsertTextBefore(Dtor->getLocation(), "virtual ");
 
     std::stringstream msg;
@@ -124,6 +125,23 @@ void RefactorHandler::handle_crange_for(const VarDecl* LoopVar, DiagnosticsEngin
     // Реализуйте Ваш код ниже
     // const unsigned DiagID = Diag.getCustomDiagID(DiagnosticsEngine::Remark, "Объявлена переменная");
     // Diag.Report(LoopVar->getLocation(), DiagID);
+
+    TypeSourceInfo* typeSourceInfo = LoopVar->getTypeSourceInfo();
+    if (!typeSourceInfo) {
+        llvm::errs() << "Unable to locate type for loop variable.\n";
+        return;
+    }
+
+    SourceLocation loc = typeSourceInfo->getTypeLoc().getEndLoc();
+    Rewrite.InsertTextAfterToken(loc, "&");
+
+    std::stringstream msg;
+    msg << "added '&' to const for-loop variable " << LoopVar->getNameAsString();
+
+    const unsigned DiagID = Diag.getCustomDiagID(DiagnosticsEngine::Remark, "%0");
+    Diag.Report(loc, DiagID) << msg.str();
+
+    log(SM, loc, msg.str());
 }
 
 // todo: ниже необходимо реализовать матчеры для поиска узлов AST
@@ -142,11 +160,10 @@ auto NvDtorMatcher() {
     // clang-format off
     return cxxDestructorDecl(
         isExpansionInMainFile(),
-        isImplicit(),
+        unless(isImplicit()),
         unless(isVirtual()),
         hasParent(
             cxxRecordDecl(
-                isDefinition()
             ).bind("base")
         ),
         hasAncestor(
@@ -180,7 +197,24 @@ auto NoOverrideMatcher() {
 
 auto NoRefConstVarInRangeLoopMatcher() {
     // todo: замените код ниже, на свою реализацию, необходимо реализовать матчеры для поиска range-for без &
-    return varDecl().bind("VarDecl");
+    // return varDecl().bind("VarDecl");
+
+    // clang-format off
+    return cxxForRangeStmt(
+        isExpansionInMainFile(),
+        hasLoopVariable(
+            varDecl(
+                hasType(
+                    qualType(
+                        isConstQualified(),
+                        unless(referenceType()),
+                        unless(builtinType())
+                    )
+                )
+            ).bind("loopVar")
+        )
+    );
+    // clang-format on
 }
 
 // Конструктор принимает Rewriter для изменения кода.
