@@ -18,6 +18,16 @@
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "GCC: Build Debug",
             "initCommands": ["settings set target.disable-aslr false"]
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Test app",
+            "program": "${workspaceFolder}/build/refactor_tool_tests",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "GCC: Build Debug",
+            "initCommands": ["settings set target.disable-aslr false"]
         }
     ]
 }
