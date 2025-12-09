@@ -9,7 +9,12 @@
             "request": "launch",
             "name": "Debug",
             "program": "${workspaceFolder}/build/refactor_tool",
-            "args": ["${workspaceFolder}/tests/tests_data/for_refactor.cpp"],
+            "args": [
+                "${workspaceFolder}/tests/tests_data/for_refactor.cpp",
+                "${workspaceFolder}/tests/tests_data/test1.cpp",
+                "${workspaceFolder}/tests/tests_data/test2.cpp",
+                "${workspaceFolder}/tests/tests_data/test3.cpp",
+            ],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "GCC: Build Debug",
             "initCommands": ["settings set target.disable-aslr false"]

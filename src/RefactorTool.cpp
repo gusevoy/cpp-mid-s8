@@ -48,9 +48,9 @@ void RefactorHandler::run(const MatchFinder::MatchResult& Result) {
     auto& Diag = Result.Context->getDiagnostics();
     auto& SM = *Result.SourceManager;  // Получаем SourceManager для проверки isInMainFile
 
-    // if (const auto* Dtor = Result.Nodes.getNodeAs<CXXDestructorDecl>("nonVirtualDtor")) {
-    //     handle_nv_dtor(Dtor, Diag, SM);
-    // }
+    if (const auto* Dtor = Result.Nodes.getNodeAs<CXXDestructorDecl>("nonVirtualDtor")) {
+        handle_nv_dtor(Dtor, Diag, SM);
+    }
 
     if (const auto* Method = Result.Nodes.getNodeAs<CXXMethodDecl>("missingOverride");
         Method && Method->size_overridden_methods() > 0 && !Method->hasAttr<OverrideAttr>()) {
@@ -142,7 +142,7 @@ auto NvDtorMatcher() {
     // clang-format off
     return cxxDestructorDecl(
         isExpansionInMainFile(),
-        isUserProvided(),
+        isImplicit(),
         unless(isVirtual()),
         hasParent(
             cxxRecordDecl(
@@ -172,7 +172,8 @@ auto NoOverrideMatcher() {
         isExpansionInMainFile(),
         unless(isImplicit()),
         isOverride(),
-        unless(hasAttr(attr::Override))
+        unless(hasAttr(attr::Override)),
+        unless(cxxDestructorDecl())
     ).bind("missingOverride");
     // clang-format on
 }
