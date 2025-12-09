@@ -21,3 +21,6 @@ Thumbs.db
 ehthumbs.db
 desktop.ini
 refactor.log
+
+leak_test
+perf_test

@@ -8,7 +8,7 @@ public:
 class Derived : public Base {
 public:
     Derived() { data = new int[1000]; }  // Выделение памяти
-    ~Derived() { delete[] data; }  // Освобождение в деструкторе наследника
+    ~Derived() { delete[] data; }        // Освобождение в деструкторе наследника
 private:
     int* data;
 };
