@@ -12,6 +12,7 @@
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <llvm-20/llvm/Support/raw_ostream.h>
 #include <string_view>
 #include <unordered_set>
 
@@ -34,7 +35,7 @@ void log(const SourceManager& SM, SourceLocation loc, std::string_view msg) {
 
     auto time = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     log_file << "[" << std::put_time(std::localtime(&time), "%F %T") << "] " << SM.getFilename(loc).str() << ":"
-             << SM.getSpellingLineNumber(loc) << ":" << SM.getSpellingColumnNumber(loc) << " - " << msg;
+             << SM.getSpellingLineNumber(loc) << ":" << SM.getSpellingColumnNumber(loc) << " - " << msg << "\n";
 }
 
 }  // namespace
@@ -47,14 +48,14 @@ void RefactorHandler::run(const MatchFinder::MatchResult& Result) {
     auto& Diag = Result.Context->getDiagnostics();
     auto& SM = *Result.SourceManager;  // Получаем SourceManager для проверки isInMainFile
 
-    if (const auto* Dtor = Result.Nodes.getNodeAs<CXXDestructorDecl>("nonVirtualDtor")) {
-        handle_nv_dtor(Dtor, Diag, SM);
-    }
-
-    // if (const auto* Method = Result.Nodes.getNodeAs<CXXMethodDecl>("methodDecl");
-    //     Method && Method->size_overridden_methods() > 0 && !Method->hasAttr<OverrideAttr>()) {
-    //     handle_miss_override(Method, Diag, SM);
+    // if (const auto* Dtor = Result.Nodes.getNodeAs<CXXDestructorDecl>("nonVirtualDtor")) {
+    //     handle_nv_dtor(Dtor, Diag, SM);
     // }
+
+    if (const auto* Method = Result.Nodes.getNodeAs<CXXMethodDecl>("missingOverride");
+        Method && Method->size_overridden_methods() > 0 && !Method->hasAttr<OverrideAttr>()) {
+        handle_miss_override(Method, Diag, SM);
+    }
 
     // if (const auto* LoopVar = Result.Nodes.getNodeAs<VarDecl>("VarDecl")) {
     //     handle_crange_for(LoopVar, Diag, SM);
@@ -85,6 +86,37 @@ void RefactorHandler::handle_miss_override(const CXXMethodDecl* Method, Diagnost
     // Реализуйте Ваш код ниже
     // const unsigned DiagID = Diag.getCustomDiagID(DiagnosticsEngine::Remark, "Объявлен метод");
     // Diag.Report(Method->getLocation(), DiagID);
+
+    int parenthesis_count = 0;
+    const char* start = SM.getCharacterData(Method->getLocation());
+    const char* pos = start;
+    while (*pos != '\0') {
+        if (*pos == '(') {
+            ++parenthesis_count;
+        } else if (*pos == ')') {
+            --parenthesis_count;
+            if (parenthesis_count == 0) {
+                break;
+            }
+        }
+        ++pos;
+    }
+    if (*pos == '\0') {
+        llvm::errs() << "Matching closing parenthesis not found in method declaration.\n";
+        return;
+    }
+
+    auto loc = Method->getLocation().getLocWithOffset(pos - start);
+
+    Rewrite.InsertTextAfterToken(loc, " override");
+
+    std::stringstream msg;
+    msg << "added 'override' attribute to overriden method " << Method->getNameAsString();
+
+    const unsigned DiagID = Diag.getCustomDiagID(DiagnosticsEngine::Remark, "%0");
+    Diag.Report(loc, DiagID) << msg.str();
+
+    log(SM, loc, msg.str());
 }
 
 // todo: необходимо реализовать обработку случая отсутствие & в range-for
@@ -133,7 +165,16 @@ auto NvDtorMatcher() {
 
 auto NoOverrideMatcher() {
     // todo: замените код ниже, на свою реализацию, необходимо реализовать матчеры для поиска методов без override
-    return cxxMethodDecl().bind("methodDecl");
+    // return cxxMethodDecl().bind("methodDecl");
+
+    // clang-format off
+    return cxxMethodDecl(
+        isExpansionInMainFile(),
+        unless(isImplicit()),
+        isOverride(),
+        unless(hasAttr(attr::Override))
+    ).bind("missingOverride");
+    // clang-format on
 }
 
 auto NoRefConstVarInRangeLoopMatcher() {
