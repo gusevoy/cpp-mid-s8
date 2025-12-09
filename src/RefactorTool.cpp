@@ -8,6 +8,11 @@
 #include "llvm/Support/CommandLine.h"
 
 #include <clang/AST/DeclCXX.h>
+#include <clang/Basic/SourceLocation.h>
+#include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <string_view>
 #include <unordered_set>
 
 #include "RefactorTool.h"
@@ -15,6 +20,24 @@
 using namespace clang;
 using namespace clang::ast_matchers;
 using namespace clang::tooling;
+
+namespace {
+
+const std::string log_filename = "refactor.log";
+
+void log(const SourceManager& SM, SourceLocation loc, std::string_view msg) {
+    std::ofstream log_file{log_filename, std::ios::app};
+    if (!log_file.is_open()) {
+        llvm::errs() << "Warning: Could not open log file for writing\n";
+        return;
+    }
+
+    auto time = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    log_file << "[" << std::put_time(std::localtime(&time), "%F %T") << "] " << SM.getFilename(loc).str() << ":"
+             << SM.getSpellingLineNumber(loc) << ":" << SM.getSpellingColumnNumber(loc) << " - " << msg;
+}
+
+}  // namespace
 
 static llvm::cl::OptionCategory ToolCategory("refactor-tool options");
 
@@ -47,9 +70,14 @@ void RefactorHandler::handle_nv_dtor(const CXXDestructorDecl* Dtor, DiagnosticsE
     //      );
     //  Diag.Report(Dtor->getLocation(), DiagID);
     Rewrite.InsertTextBefore(Dtor->getLocation(), "virtual ");
-    const unsigned DiagID =
-        Diag.getCustomDiagID(DiagnosticsEngine::Remark, "added 'virtual' to destructor declaration of base class");
-    Diag.Report(Dtor->getLocation(), DiagID);
+
+    std::stringstream msg;
+    msg << "added 'virtual' to destructor declaration of base class " << Dtor->getParent()->getNameAsString();
+
+    const unsigned DiagID = Diag.getCustomDiagID(DiagnosticsEngine::Remark, "%0");
+    Diag.Report(Dtor->getLocation(), DiagID) << msg.str();
+
+    log(SM, Dtor->getLocation(), msg.str());
 }
 
 // todo: необходимо реализовать обработку случая отсутствие override
